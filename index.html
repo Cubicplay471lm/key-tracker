@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#171717">
+<title>Key Tracker — 3×3</title>
+<style>
+:root{color-scheme:dark;--bg:#111;--panel:#1b1b1b;--line:#343434;--muted:#9a9a9a;--accent:#e8c99f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f5f5;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:850px;margin:auto;padding:16px 14px 36px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 16px}
+h1{font-size:19px;letter-spacing:.08em;margin:0} .status{font-size:12px;color:#aaa}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#777;margin-right:6px}.dot.live{background:#5bd18b}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;margin:12px 0}
+.video-wrap{position:relative;overflow:hidden;border-radius:12px;background:#050505;aspect-ratio:4/3}
+video{width:100%;height:100%;object-fit:contain;display:block}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hint{font-size:12px;line-height:1.5;color:var(--muted);margin:9px 2px 0}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{border:1px solid #444;background:#292929;color:#fff;border-radius:11px;padding:11px 14px;font-size:14px;font-weight:600}
+button.primary{background:#ead1ad;color:#211b14;border-color:#ead1ad}button:disabled{opacity:.4}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.key{border:1px solid #777;border-radius:11px;padding:15px 4px;text-align:center;color:#222;font-weight:800;font-size:18px;min-height:54px}
+.key small{display:block;font-size:10px;font-weight:500;opacity:.65;margin-top:3px}
+.key.white{background:#f5f2eb}.key.pink{background:#efb1ca}.key.beige{background:#d9bd9c}
+.key.active{outline:3px solid #fff;box-shadow:0 0 0 5px #e7c99f66;transform:scale(.98)}
+.feed-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+.feed{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
+.event{display:flex;align-items:center;gap:12px;background:#262626;border-radius:10px;padding:10px}
+.event strong{font-size:20px;min-width:38px}.event span{font-size:11px;color:#aaa}.event time{margin-left:auto;font-size:11px;color:#888;font-variant-numeric:tabular-nums}
+.small{font-size:12px;color:var(--muted)}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+input[type=range]{width:100%;accent-color:#e8c99f}
+label{font-size:12px;color:#bbb;display:block;margin:8px 0}
+.notice{font-size:12px;color:#d7c5aa;line-height:1.5}
+@media(min-width:650px){.layout{display:grid;grid-template-columns:1.2fr .8fr;gap:12px;align-items:start}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>KEY TRACKER <span class="small">/ 3×3</span></h1><div class="status"><i id="dot" class="dot"></i><span id="state">Камера выключена</span></div></header>
+<div class="layout">
+<section>
+<div class="panel">
+<div class="video-wrap"><video id="video" autoplay muted playsinline></video><canvas id="overlay"></canvas></div>
+<div class="controls">
+<button class="primary" id="start">Включить камеру</button>
+<button id="scan" disabled>Калибровать по цветам</button>
+<button id="pause" disabled>Пауза</button>
+</div>
+<p class="hint" id="message">Поставь iPhone неподвижно над клавиатурой. В кадре должны быть видны все 9 клавиш. Нажми «Калибровать по цветам».</p>
+</div>
+<div class="panel">
+<div class="row"><strong>Распознанная раскладка</strong><span class="small" id="calStatus">Не откалибрована</span></div>
+<div class="grid" id="keys" style="margin-top:10px">
+<div class="key white" data-key="A1">A1</div><div class="key white" data-key="A2">A2</div><div class="key white" data-key="A3">A3</div>
+<div class="key pink" data-key="B1">B1</div><div class="key pink" data-key="B2">B2</div><div class="key pink" data-key="B3">B3</div>
+<div class="key beige" data-key="C1">C1</div><div class="key beige" data-key="C2">C2</div><div class="key beige" data-key="C3">C3</div>
+</div>
+<p class="hint">A — белые · B — розовые · C — бежевые. Сетка на экране — координаты клавиш, а не изображение самой клавиатуры.</p>
+</div>
+</section>
+<section>
+<div class="panel">
+<div class="feed-head"><strong>KILL FEED</strong><button id="clear" style="padding:7px 10px;font-size:12px">Очистить</button></div>
+<div class="feed" id="feed"><div class="small">Пока нет обнаруженных нажатий.</div></div>
+</div>
+<div class="panel">
+<strong>Настройки</strong>
+<label>Чувствительность движения <b id="sensVal">18</b><input id="sens" type="range" min="5" max="55" value="18"></label>
+<label style="display:flex;align-items:center;gap:8px"><input id="voice" type="checkbox" checked> Произносить координату</label>
+<label style="display:flex;align-items:center;gap:8px"><input id="beep" type="checkbox"> Звуковой сигнал при обнаружении</label>
+<p class="notice">Важно: это экспериментальный прототип. Он запоминает найденные цветовые области и не удаляет их, когда палец временно закрывает клавишу. Само нажатие определяется по изменению изображения внутри области. Если палец полностью закрывает кнопку, а её движение не видно, камера может пропустить нажатие.</p>
+</div>
+</section>
+</div>
+</main>
+<canvas id="work" width="240" height="180" hidden></canvas>
+<script>
+(()=>{
+const video=document.querySelector('#video'), overlay=document.querySelector('#overlay'), octx=overlay.getContext('2d');
+const work=document.querySelector('#work'),ctx=work.getContext('2d',{willReadFrequently:true});
+const $=s=>document.querySelector(s);
+let stream=null, running=false, paused=false, raf=0, previous=null, keys={}, lastHit=0, lastKey='', lastStates={}, audio=null;
+const ids=['A1','A2','A3','B1','B2','B3','C1','C2','C3'];
+function status(t,live=false){$('#state').textContent=t;$('#dot').classList.toggle('live',live)}
+function say(t){if(!$('#voice').checked||!('speechSynthesis'in window))return; speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=1.05;speechSynthesis.speak(u)}
+function beep(){if(!$('#beep').checked)return;try{audio ||= new (window.AudioContext||window.webkitAudioContext)();let osc=audio.createOscillator(),g=audio.createGain();osc.frequency.value=880;g.gain.value=.035;osc.connect(g);g.connect(audio.destination);osc.start();osc.stop(audio.currentTime+.07)}catch(e){}}
+function addEvent(id){
+ const now=Date.now(); if(id===lastKey&&now-lastHit<380)return;lastKey=id;lastHit=now;
+ const feed=$('#feed');if(feed.children.length===1&&feed.firstElementChild.classList.contains('small'))feed.innerHTML='';
+ const el=document.createElement('div');el.className='event';const time=new Date().toLocaleTimeString('ru-RU',{hour12:false});
+ el.innerHTML='<strong></strong><span>KEY PRESSED</span><time></time>';el.querySelector('strong').textContent=id;el.querySelector('time').textContent=time;feed.prepend(el);
+ while(feed.children.length>30)feed.lastElementChild.remove();
+ document.querySelectorAll('.key').forEach(k=>k.classList.toggle('active',k.dataset.key===id));
+ setTimeout(()=>document.querySelectorAll('.key').forEach(k=>k.classList.remove('active')),180);
+ say(id);beep();
+}
+function colorClass(r,g,b){
+ // Цветовые классы специально достаточно широкие; белый отделяем от розового/бежевого по насыщенности.
+ const max=Math.max(r,g,b),min=Math.min(r,g,b),sat=max?((max-min)/max):0;
+ if(r>155&&g>75&&b>95&&r>b*1.02&&sat>.16&&r-g>18)return 'pink';
+ if(r>125&&g>95&&b>65&&r>=g&&g>b*1.08&&sat>.15)return 'beige';
+ if(r>175&&g>175&&b>165&&sat<.20)return 'white';
+ return null;
+}
+function components(data,w,h,kind){
+ const seen=new Uint8Array(w*h), out=[];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  let p=(y*w+x)*4;if(seen[y*w+x])continue;
+  if(colorClass(data[p],data[p+1],data[p+2])!==kind)continue;
+  let stack=[y*w+x], pts=[],minX=x,maxX=x,minY=y,maxY=y;seen[y*w+x]=1;
+  while(stack.length){let n=stack.pop(),xx=n%w,yy=(n/w)|0;pts.push(n);if(xx<minX)minX=xx;if(xx>maxX)maxX=xx;if(yy<minY)minY=yy;if(yy>maxY)maxY=yy;
+   const ns=[n-1,n+1,n-w,n+w];for(let q of ns){if(q<0||q>=w*h||seen[q])continue;let qx=q%w,qy=(q/w)|0;if(Math.abs(qx-xx)+Math.abs(qy-yy)!==1)continue;let z=q*4;if(colorClass(data[z],data[z+1],data[z+2])===kind){seen[q]=1;stack.push(q)}}
+  }
+  if(pts.length>18&&(maxX-minX)>3&&(maxY-minY)>3)out.push({x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1,area:pts.length,cx:(minX+maxX)/2,cy:(minY+maxY)/2});
+ }
+ return out;
+}
+function calibrate(){
+ if(!video.videoWidth){$('#message').textContent='Сначала включи камеру.';return}
+ ctx.drawImage(video,0,0,work.width,work.height);let im=ctx.getImageData(0,0,work.width,work.height);
+ let found={white:components(im.data,work.width,work.height,'white'),pink:components(im.data,work.width,work.height,'pink'),beige:components(im.data,work.width,work.height,'beige')};
+ // Choose three largest plausible blobs per color, then sort left-to-right.
+ let ok=true;for(let k of ['white','pink','beige']){found[k]=found[k].sort((a,b)=>b.area-a.area).slice(0,3).sort((a,b)=>a.cx-b.cx);if(found[k].length!==3)ok=false}
+ if(!ok){$('#message').textContent='Не удалось уверенно найти ровно 3 клавиши каждого цвета. Убери блики, покажи клавиатуру целиком и попробуй ещё раз. Белый ряд особенно зависит от контраста с фоном.';$('#calStatus').textContent='Не удалось';return}
+ ['white','pink','beige'].forEach((kind,row)=>found[kind].forEach((b,col)=>{let id=ids[row*3+col];keys[id]={...b,kind,base:null,miss:0,down:false}}));
+ $('#calStatus').textContent='9 клавиш запомнено';$('#message').textContent='Калибровка завершена. Не двигай iPhone. Нажимай клавиши и проверяй Kill Feed.';drawOverlay();
+}
+function drawOverlay(){
+ const vw=video.videoWidth,vh=video.videoHeight;if(!vw||!vh)return;
+ overlay.width=video.clientWidth*devicePixelRatio;overlay.height=video.clientHeight*devicePixelRatio;
+ octx.setTransform(overlay.width/vw,0,0,overlay.height/vh,0,0);octx.clearRect(0,0,vw,vh);
+ Object.entries(keys).forEach(([id,k])=>{octx.strokeStyle=k.down?'#fff':'#e8c99f';octx.lineWidth=2;octx.strokeRect(k.x*vw/work.width,k.y*vh/work.height,k.w*vw/work.width,k.h*vh/work.height);octx.fillStyle='#171717cc';octx.fillRect(k.x*vw/work.width,k.y*vh/work.height,30,18);octx.fillStyle='#fff';octx.font='12px sans-serif';octx.fillText(id,k.x*vw/work.width+3,k.y*vh/work.height+13)});
+}
+function frame(){
+ if(!running||paused)return;
+ const w=work.width,h=work.height;
+ if(video.readyState>=2){
+  ctx.drawImage(video,0,0,w,h);let frame=ctx.getImageData(0,0,w,h),d=frame.data;
+  if(Object.keys(keys).length&&previous){
+   const threshold=Number($('#sens').value);
+   for(const [id,k] of Object.entries(keys)){
+    let x0=Math.max(0,Math.floor(k.x)),y0=Math.max(0,Math.floor(k.y)),x1=Math.min(w,Math.ceil(k.x+k.w)),y1=Math.min(h,Math.ceil(k.y+k.h));
+    let diff=0,count=0,valid=0;
+    for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){let p=(y*w+x)*4;let lum=d[p]*.3+d[p+1]*.59+d[p+2]*.11,old=previous[p]*.3+previous[p+1]*.59+previous[p+2]*.11;
+      // Ignore strongly skin-like pixels: occluding fingers should not themselves count as a press.
+      const skin=d[p+1]>d[p]*.72&&d[p]>d[p+2]*1.08&&d[p+1]>65;
+      if(!skin){valid++;if(Math.abs(lum-old)>threshold)diff++}count++;
+    }
+    let ratio=valid?diff/valid:0;let pressed=ratio>.17&&valid>8;
+    if(pressed&&!k.down&&Date.now()-(k.last||0)>260){k.down=true;k.last=Date.now();addEvent(id)}
+    if(!pressed)k.down=false;
+   }
+  }
+  previous=new Uint8ClampedArray(d);if(Object.keys(keys).length)drawOverlay();
+ }
+ raf=requestAnimationFrame(frame);
+}
+$('#start').addEventListener('click',async()=>{
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}}});video.srcObject=stream;await video.play();running=true;paused=false;$('#scan').disabled=false;$('#pause').disabled=false;status('Камера активна',true);$('#message').textContent='Наведи камеру так, чтобы вся клавиатура была видна. Затем откалибруй.';cancelAnimationFrame(raf);frame()}
+ catch(e){status('Нет доступа к камере');$('#message').textContent='Не удалось открыть камеру: '+e.message+'. Открой страницу по HTTPS и разреши Safari доступ к камере.'}
+});
+$('#scan').addEventListener('click',calibrate);
+$('#pause').addEventListener('click',()=>{paused=!paused;$('#pause').textContent=paused?'Продолжить':'Пауза';if(!paused){previous=null;frame()}});
+$('#clear').addEventListener('click',()=>{$('#feed').innerHTML='<div class="small">История очищена.</div>'});
+$('#sens').addEventListener('input',e=>$('#sensVal').textContent=e.target.value);
+window.addEventListener('resize',drawOverlay);
+window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});
+})();
+</script>
+</body>
+</html>
